@@ -134,6 +134,12 @@ textarea{width:100%;border-radius:12px;padding:10px 14px;resize:vertical;min-hei
         <button id="apply" class="primary">Set message</button>
         <button id="clearMsg">Clear</button>
       </div>
+      <div class="row">
+        <button id="sendMail" class="primary">ارسال به یاشار♡</button>
+        <span id="sendStatus" role="status" aria-live="polite" class="counter"></span>
+      </div>
+<!-- فیلد تله برای ربات‌ها: برای کاربر دیده نمی‌شود -->
+   <input type="text" id="hp" name="website" tabindex="-1" autocomplete="off" style="display:none">
     </div>
     <div class="chips" aria-label="Preset messages">
       <button class="chip" data-msg="A little rose, just for you ♡">For you</button>
@@ -670,6 +676,44 @@ textarea{width:100%;border-radius:12px;padding:10px 14px;resize:vertical;min-hei
   resize();
   updateCounter();
   showMessage(DEFAULT_MSG, 'plain');
+  const FORM_ENDPOINT = 'https://formspree.io/f/xnpvljgp'; // آدرس خودتان را بگذارید
+const COOLDOWN_MS = 5_000; // هر 5 ثانیه یک پیام
+
+$('sendMail').addEventListener('click', async () => {
+  const status = $('sendStatus');
+  const text = msgIn.value.trim();
+
+  if ($('hp').value) return;                       // اگر ربات فیلد تله را پر کرد
+  if (!text) { status.textContent = 'اول یک پیام بنویس.'; return; }
+
+  const last = Number(localStorage.getItem('lastSendAt') || 0);
+  if (Date.now() - last < COOLDOWN_MS) {
+    status.textContent = 'کمی صبر کن و دوباره بفرست.';
+    return;
+  }
+
+  status.textContent = 'در حال ارسال…';
+  try {
+    const res = await fetch(FORM_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({
+        message: text,
+        _subject: 'پیام جدید از آیناز',
+        page: location.href,
+        time: new Date().toLocaleString('fa-IR')
+      })
+    });
+    if (!res.ok) throw new Error('send failed');
+    localStorage.setItem('lastSendAt', String(Date.now()));
+    status.textContent = 'ارسال شد ♡';
+    msgIn.value = '';
+    updateCounter();
+  } catch (err) {
+    status.textContent = 'ارسال نشد، دوباره امتحان کن یا با وی پی ان بفرست.';
+  }
+});
+
   requestAnimationFrame(frame);
 })();
 </script>
