@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="fa" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>IN BLOOM — Rose & Peony v4</title>
+<style>
+:root{
+  --bg:#030406;
+  --frame:#21151e;
+  --muted:#7d6f7b;
+  --accent:#e5a0bd;
+  --btn-bg:#130d13;
+  --btn-border:#49303e;
+  --btn-text:#e5c4d2;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:#b9aeb8;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+body{display:flex;justify-content:center;align-items:flex-start;min-height:100svh;overflow-x:hidden}
+main{width:min(100vw,960px);padding:14px;padding-top:max(14px,env(safe-area-inset-top));padding-bottom:max(14px,env(safe-area-inset-bottom))}
+
+.stage{position:relative;width:100%;aspect-ratio:1.125;background:radial-gradient(ellipse at 50% 44%,#170c14 0%,#08070b 45%,#020304 80%);overflow:hidden;border:1px solid var(--frame);border-radius:12px;box-shadow:0 20px 90px #000}
+canvas{display:block;width:100%;height:100%}
+.fps{position:absolute;left:4%;top:3.5%;color:var(--muted);font-size:10px;pointer-events:none}
+.clock{position:absolute;right:4%;top:3.5%;color:var(--accent);font-size:11px;pointer-events:none}
+.hud{position:absolute;left:4%;right:4%;bottom:3.5%;display:flex;justify-content:space-between;gap:12px;align-items:end;color:var(--muted);font-size:clamp(9px,1.3vw,12px);pointer-events:none;text-shadow:0 1px 5px #000}
+.msg{color:#d6aec0;font-size:clamp(12px,1.8vw,15px);margin-bottom:6px;min-height:1.3em;max-width:70ch;white-space:pre-wrap;word-break:break-word}
+.msg.glow{animation:glow 3.2s ease-in-out infinite}
+.msg.fade{animation:fadeIn 1.4s ease both}
+@keyframes glow{0%,100%{text-shadow:0 0 4px #ff7fb0}50%{text-shadow:0 0 14px #ff7fb0}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.caret::after{content:"▍";margin-left:2px;color:var(--accent);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.tag{color:#8b7b88;text-align:right;font-size:clamp(9px,1.2vw,11px);letter-spacing:.15em}
+
+.controls{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;padding:14px 0 0}
+button,select,input,textarea{border:1px solid var(--btn-border);background:var(--btn-bg);color:var(--btn-text);border-radius:999px;padding:8px 14px;font:inherit;font-size:12px}
+button{cursor:pointer;touch-action:manipulation}
+button:hover,select:hover{background:#241522;border-color:#a45c7b}
+button:active{transform:scale(.97)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #a45c7b;outline-offset:2px}
+button[aria-pressed="true"]{background:#2a1829;border-color:#c46f98}
+label.inline{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+input[type=range]{padding:0;width:120px;accent-color:#a45c7b;border:none;background:transparent}
+
+.panel{margin-top:16px;border:1px solid var(--frame);border-radius:14px;background:#0a070b;padding:14px;display:grid;gap:10px}
+.panel-title{color:var(--muted);font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+textarea{width:100%;border-radius:12px;padding:10px 14px;resize:vertical;min-height:60px;line-height:1.5}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.row .group{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.primary{background:#2a1829;border-color:#c46f98;color:#ffd6e7}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:11px;padding:6px 11px}
+.counter{color:var(--muted);font-size:11px}
+.note{text-align:center;color:#665b65;font-size:10px;margin-top:10px}
+.hint-motion{display:none;text-align:center;color:var(--muted);font-size:11px;padding-top:6px}
+
+@media (max-width:520px){
+  main{padding:8px}
+  .stage{aspect-ratio:.9;border-radius:9px}
+  .hud{bottom:2%;left:3%;right:3%;gap:6px;background:linear-gradient(transparent,rgba(2,3,4,.85))}
+  .hud .tag{font-size:9px}
+  .fps,.clock{font-size:9px;top:2.5%}
+  .fps{left:3%}.clock{right:3%}
+  .controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding-top:10px}
+  .controls button{padding:9px 6px;font-size:11px;width:100%}
+  .controls label.inline{flex-direction:column;align-items:stretch;gap:3px;font-size:10px}
+  .controls label.inline select{width:100%;padding:7px 8px;font-size:11px}
+  .controls label.inline input[type=range]{width:100%}
+  .panel{padding:11px;gap:8px}
+  .row .group{width:100%}
+  .row .group select{flex:1}
+  .row .primary{flex:1}
+}
+@media (prefers-reduced-motion: reduce){
+  .msg.glow,.msg.fade,.caret::after{animation:none}
+  .hint-motion{display:block}
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <canvas id="art" role="img" aria-label="Animated ASCII rose and peony growing and blooming"></canvas>
+    <div class="fps" id="fps">-- fps</div>
+    <div class="clock" id="clock">t 00.00s</div>
+    <div class="hud">
+      <div>
+        <div class="msg" id="msgOut">A little rose, just for you ♡</div>
+        <div id="status">rose 0% · peony 0%</div>
+        <div id="count">glyphs 00000</div>
+      </div>
+      <div class="tag">IN BLOOM</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="pause" aria-pressed="false">Pause</button>
+    <button id="restart">Restart</button>
+    <button id="full">Fullscreen</button>
+    <label class="inline">Speed
+      <input id="speed" type="range" min="0.25" max="2" step="0.05" value="1" aria-label="Animation speed">
+    </label>
+    <label class="inline">Palette
+      <select id="palette" aria-label="Color palette">
+        <option value="classic">Classic</option>
+        <option value="blush">Blush</option>
+        <option value="night">Night garden</option>
+        <option value="mono">Monochrome</option>
+      </select>
+    </label>
+    <label class="inline">Detail
+      <select id="density" aria-label="Glyph density">
+        <option value="auto" selected>Auto</option>
+        <option value="low">Low</option>
+        <option value="high">High</option>
+      </select>
+    </label>
+  </div>
+
+  <section class="panel" aria-labelledby="msgTitle">
+    <div class="panel-title" id="msgTitle">Your message</div>
+    <textarea id="msgIn" maxlength="140" rows="2" placeholder="Write something sweet…" aria-label="Message shown under the flowers"></textarea>
+    <div class="row">
+      <span class="counter" id="counter">0 / 140</span>
+      <div class="group">
+        <select id="style" aria-label="Message animation">
+          <option value="typewriter">Typewriter</option>
+          <option value="fade">Fade in</option>
+          <option value="glow">Glow</option>
+          <option value="plain">Plain</option>
+        </select>
+        <button id="apply" class="primary">Set message</button>
+        <button id="clearMsg">Clear</button>
+      </div>
+    </div>
+    <div class="chips" aria-label="Preset messages">
+      <button class="chip" data-msg="A little rose, just for you ♡">For you</button>
+      <button class="chip" data-msg="Happy birthday 🌹">Birthday</button>
+      <button class="chip" data-msg="I think of you every day.">Miss you</button>
+      <button class="chip" data-msg="Thank you for being you.">Thank you</button>
+      <button class="chip" data-msg="Still blooming, because of you.">Blooming</button>
+    </div>
+  </section>
+
+  <div class="hint-motion" id="motionHint">Reduced motion is on in your system settings: the bloom is shown slowly.</div>
+  <div class="note">Space: pause · R: restart · Enter in the message box: apply</div>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ================= Configuration ================= */
+  const DURATION    = 24;     // seconds per cycle
+  const GROW_END    = 5.2;    // stems and leaves finish growing
+  const STEM_BASE   = -1.15;  // ground level in world units
+  const RAMP        = ' .\'`,:;-~+=*^oO0%#@';
+  const EDGE_CHARS  = ['|', '/', '\\', '_'];
+  const DEFAULT_MSG = 'A little rose, just for you ♡';
+
+  // Palettes: rose petals, peony petals, greens, sparks, dew, stamens, background
+  const PALETTES = {
+    classic: { rose:[[255,80,140],[255,150,185]], peony:[[255,190,210],[255,240,245]], green:[[70,210,110],[40,150,80]], spark:[255,200,225], dew:[190,225,255], stamen:[255,205,90], bg:'#030406' },
+    blush:   { rose:[[255,170,190],[255,215,225]], peony:[[255,205,215],[255,248,244]], green:[[150,220,160],[90,170,120]], spark:[255,235,240], dew:[230,240,255], stamen:[255,190,120], bg:'#0b0709' },
+    night:   { rose:[[190,90,255],[120,180,255]], peony:[[120,220,255],[215,242,255]], green:[[60,160,170],[40,100,120]], spark:[160,220,255], dew:[220,240,255], stamen:[255,240,160], bg:'#02030a' },
+    mono:    { rose:[[230,230,230],[150,150,150]], peony:[[200,200,200],[245,245,245]], green:[[180,180,180],[110,110,110]], spark:[255,255,255], dew:[255,255,255], stamen:[255,255,255], bg:'#050505' }
+  };
+
+  // Kinds used by the z-buffer and colour mapping
+  const K = { STEM:0, LEAF:1, SEPAL:2, ROSE:3, DUST:4, DEW:5, PEONY:6, STAMEN:7 };
+
+  /* ================= DOM ================= */
+  const $ = id => document.getElementById(id);
+  const stage = $('stage'), canvas = $('art');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const clockEl = $('clock'), statusEl = $('status'), countEl = $('count'), fpsEl = $('fps');
+  const msgOut = $('msgOut'), msgIn = $('msgIn'), counterEl = $('counter'), styleEl = $('style');
+  const pauseBtn = $('pause'), speedEl = $('speed'), palEl = $('palette'), densEl = $('density');
+
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) $('motionHint').style.display = 'block';
+
+  /* ================= Helpers ================= */
+  const TAU = Math.PI * 2;
+  const clamp01 = x => Math.max(0, Math.min(1, x));
+  const smooth = x => { x = clamp01(x); return x * x * (3 - 2 * x); };
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const mix3 = (a, b, t) => [Math.round(lerp(a[0], b[0], t)), Math.round(lerp(a[1], b[1], t)), Math.round(lerp(a[2], b[2], t))];
+
+  function mulberry32(seed) {
+    return function () {
+      seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+      let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  const rnd = mulberry32(123);
+
+  /* ================= Shared geometry builders ================= */
+
+  // Curved stem column with a ring of samples around its centre line
+  function buildStem(curve, topY, n, ring, radius) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const s = i / (n - 1);
+      const cx = curve(s), cy = STEM_BASE + s * (topY - STEM_BASE), cz = 0.02 * Math.sin(s * 2);
+      for (let r = 0; r < ring; r++) {
+        const a = (r / ring) * TAU + i * 0.7;
+        out.push({ x: cx + Math.cos(a) * radius, y: cy, z: cz + Math.sin(a) * radius,
+                   shade: 0.55 + 0.25 * Math.sin(a), order: s, kind: K.STEM });
+      }
+    }
+    return out;
+  }
+
+  // A single leaf blade in the xy plane, with a bright midrib and soft edge shading
+  function leafBlade(bx, by, bz, ang, len, wid, out) {
+    const dx = Math.cos(ang), dy = Math.sin(ang);
+    for (let u = 0; u <= 36; u++) {
+      for (let v = -6; v <= 6; v++) {
+        const uu = u / 36, vv = v / 6;
+        const w = wid * Math.pow(Math.sin(Math.PI * uu), 0.7);
+        const L = len * uu;
+        const midrib = Math.abs(vv) < 0.08;
+        out.push({
+          x: bx + dx * L - dy * vv * w,
+          y: by + dy * L + dx * vv * w - 0.05 * uu * uu * (1 - Math.abs(vv)),
+          z: bz + vv * w * 0.35,
+          shade: 0.5 + 0.3 * (1 - Math.abs(vv)) + (midrib ? 0.15 : 0),
+          order: uu, kind: K.LEAF
+        });
+      }
+    }
+  }
+
+  /* ================= Rose geometry (spiral petal sheet) ================= */
+  function buildRose() {
+    const stem = buildStem(s => 0.045 * Math.sin(s * 3.1 + 0.4) - 0.02, 0.22, 300, 9, 0.024);
+
+    const leaves = [];
+    for (let n = 0; n < 2; n++) {
+      const at = n ? 0.56 : 0.32;
+      const bx = 0.045 * Math.sin(at * 3.1 + 0.4) - 0.02;
+      const by = STEM_BASE + at * (0.22 - STEM_BASE);
+      leafBlade(bx, by, 0, n ? Math.PI - 0.45 : 0.45, n ? 0.36 : 0.43, 0.12, leaves);
+    }
+
+    const sepals = [];
+    for (let k = 0; k < 5; k++) {
+      const base = k * TAU / 5 + 0.3;
+      for (let u = 0; u <= 32; u++) for (let v = -5; v <= 5; v++) sepals.push({ u: u / 32, v: v / 5, base });
+    }
+
+    const petals = [];
+    const NTH = 200, NRAD = 30;
+    for (let i = 0; i < NTH; i++) {
+      const th = 2.2 * Math.PI + (20 * Math.PI - 2.2 * Math.PI) * i / (NTH - 1);
+      const inner = i / (NTH - 1);
+      for (let j = 0; j < NRAD; j++) petals.push({ th, u: j / (NRAD - 1), inner });
+    }
+    return { type: 'rose', stem, leaves, sepals, petals, stamens: [] };
+  }
+
+  /* ================= Peony geometry (layered, cupped, ruffled petals) ================= */
+  function buildPeony() {
+    const HEAD_Y = 0.25;
+    const stem = buildStem(s => 0.02 * Math.sin(s * 2.2 + 1.1) - 0.01, 0.14, 220, 8, 0.026);
+
+    // Lobed leaves: each leaf has three overlapping lobes
+    const leaves = [];
+    for (let n = 0; n < 2; n++) {
+      const at = n ? 0.6 : 0.34;
+      const bx = 0.02 * Math.sin(at * 2.2 + 1.1) - 0.01;
+      const by = STEM_BASE + at * (0.14 - STEM_BASE);
+      const base = n ? Math.PI - 0.5 : 0.5;
+      for (let j = 0; j < 3; j++) {
+        const spread = (j - 1) * 0.32;
+        const len = (n ? 0.3 : 0.34) * (1 - 0.18 * Math.abs(j - 1));
+        leafBlade(bx, by, 0, base + spread, len, 0.085, leaves);
+      }
+    }
+
+    // Four layers of petals: outer large and open, inner small and tight
+    const LAYERS = [
+      { n: 7,  R: 0.16, W: 0.13, up: 0.06, cup: 0.10, tilt: 0.04 },
+      { n: 9,  R: 0.24, W: 0.18, up: 0.08, cup: 0.14, tilt: 0.06 },
+      { n: 11, R: 0.31, W: 0.22, up: 0.10, cup: 0.18, tilt: 0.08 },
+      { n: 13, R: 0.36, W: 0.24, up: 0.11, cup: 0.20, tilt: 0.10 }
+    ];
+    const petals = [];
+    const NU = 16, NV = 8;
+    LAYERS.forEach((L, l) => {
+      for (let k = 0; k < L.n; k++) {
+        const jit = (rnd() - 0.5) * 0.16;
+        const th = k * TAU / L.n + l * 0.41 + jit;
+        const dx = Math.cos(th), dz = Math.sin(th);
+        const ex = -dz, ez = dx;
+        for (let iu = 0; iu <= NU; iu++) {
+          const u = iu / NU;
+          for (let iv = -NV; iv <= NV; iv++) {
+            const v = iv / NV;
+            // Open shape
+            const ruffle = 1 + 0.07 * Math.sin(v * 5.5 + k * 1.3 + l) * u;
+            const rad = L.R * (0.18 + 0.82 * u) * ruffle;
+            const w = L.W * Math.pow(Math.sin(Math.PI * u), 0.6) * v;
+            const ox = dx * rad + ex * w;
+            const oz = dz * rad + ez * w;
+            const oy = HEAD_Y + 0.05 * (3 - l) * (1 - u * 0.5) + L.up * u * u + L.cup * v * v * u - L.tilt * u;
+            // Closed bud shape: tight cone, petals wrapped around the axis
+            const rb = 0.035 + 0.03 * l;
+            const bx = dx * rb * (0.6 + 0.4 * u) + ex * w * 0.25;
+            const bz = dz * rb * (0.6 + 0.4 * u) + ez * w * 0.25;
+            const by = HEAD_Y - 0.06 + 0.3 * u * (1 - 0.1 * l) + 0.02 * l;
+            petals.push({
+              bx, by, bz, ox, oy, oz,
+              shade: 0.45 + 0.3 * (1 - l / 3) + 0.12 * Math.sin(th * 2 + v * 3) + (Math.abs(v) > 0.9 ? 0.1 : 0),
+              order: u, layer: l, kind: K.PEONY
+            });
+          }
+        }
+      }
+    });
+
+    // Stamens: dense golden dots at the centre, revealed as the flower opens
+    const stamens = [];
+    for (let i = 0; i < 90; i++) {
+      const a = rnd() * TAU, r = 0.02 + 0.09 * Math.sqrt(rnd());
+      stamens.push({ a, r, y: HEAD_Y + 0.03 + rnd() * 0.07, shade: 0.7 + 0.4 * rnd() });
+    }
+    return { type: 'peony', stem, leaves, sepals: [], petals, stamens, HEAD_Y };
+  }
+
+  /* ================= Flowers in the scene ================= */
+  const FLOWERS = [
+    { geo: buildRose(),  ox: -0.5, sc: 0.85, bs: 5.6, be: 15.2 },
+    { geo: buildPeony(), ox:  0.52, sc: 1.0,  bs: 6.6, be: 16.6 }
+  ];
+
+  const dust = [];
+  for (let i = 0; i < 360; i++) dust.push({ a: rnd() * TAU, r: rnd() * 1.7 + 0.45, y: rnd() * 2.6 - 1.25, s: rnd(), p: rnd() * TAU });
+
+  /* ================= Canvas, grid and sizing ================= */
+  let W = 900, H = 800, cols = 100, rows = 66, cellW = 9, cellH = 12, dpr = 1;
+  let zbuf, lumBuf, kindBuf, glyphBuf;
+  let trail, trailCtx;
+  let isNarrow = false;
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    canvas.width = Math.max(1, Math.round(rect.width * dpr));
+    canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    W = canvas.width; H = canvas.height;
+
+    isNarrow = rect.width < 520;
+    let target = isNarrow ? 4.4 : 8.6;
+    if (densEl.value === 'low') target *= 1.4;
+    if (densEl.value === 'high') target *= 0.72;
+
+    cellW = target * dpr;
+    cellH = cellW * (isNarrow ? 1.7 : 1.36);
+    cols = Math.max(60, Math.floor(W / cellW));
+    rows = Math.max(44, Math.floor(H / cellH));
+    cellW = W / cols; cellH = H / rows;
+
+    const N = cols * rows;
+    zbuf = new Float32Array(N);
+    lumBuf = new Float32Array(N);
+    kindBuf = new Uint8Array(N);
+    glyphBuf = new Array(N);
+
+    trail = document.createElement('canvas');
+    trail.width = W; trail.height = H;
+    trailCtx = trail.getContext('2d');
+    ctx.fillStyle = PALETTES[palEl.value].bg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function project(x, y, z, angle) {
+    const cx = x * Math.cos(angle) + z * Math.sin(angle);
+    const cz = -x * Math.sin(angle) + z * Math.cos(angle);
+    const depth = cz + 4.4;
+    const scale = 2.8 / depth;
+    const k = isNarrow ? 0.5 : 0.43;
+    return [cols * (0.5 + cx * scale * k), rows * (0.53 - (y + 0.05) * scale * (k + 0.04)), depth];
+  }
+
+  /* ================= Per-frame scene ================= */
+  function sceneParams(t) {
+    return {
+      growth: smooth((t - 0.3) / (GROW_END - 0.3)),
+      angle: 0.13 * Math.sin(Math.max(0, t - 7) * 0.34) * smooth((t - 7) / 3.5),
+      petalVisible: smooth((t - 0.35) / 5.1)
+    };
+  }
+
+  const pointBuf = [];
+
+  // Emits points of one flower, transformed into the scene (offset, scale, ground line)
+  function pushFlower(F, t, P, out, bloom) {
+    const g = F.geo;
+    const spread = isNarrow ? 0.82 : 1;
+    const ks = isNarrow ? 0.9 : 1;
+    const sc = F.sc * ks;
+    const tx = (x) => F.ox * spread + x * sc;
+    const ty = (y) => STEM_BASE + (y - STEM_BASE) * F.sc;
+    const tz = (z) => z * F.sc;
+
+    const stemCut = Math.floor(g.stem.length * P.growth);
+    for (let i = 0; i < stemCut; i++) {
+      const q = g.stem[i];
+      out.push({ x: tx(q.x), y: ty(q.y), z: tz(q.z), shade: q.shade, kind: q.kind });
+    }
+
+    const leafCut = Math.floor(g.leaves.length * P.growth);
+    for (let i = 0; i < leafCut; i++) {
+      const q = g.leaves[i];
+      out.push({ x: tx(q.x), y: ty(q.y), z: tz(q.z), shade: q.shade, kind: q.kind });
+    }
+
+    if (g.type === 'rose') {
+      if (P.growth > 0.01) {
+        const L = 0.36 - 0.06 * bloom;
+        for (const sp of g.sepals) {
+          const beta = 1.05 + 0.9 * sp.u + 0.35 * bloom;
+          const r = 0.045 + L * sp.u * Math.sin(beta);
+          const ang = sp.base + sp.v * 0.1 * (1 - sp.u);
+          out.push({ x: tx(Math.cos(ang) * r), y: ty(0.24 + L * sp.u * Math.cos(beta)), z: tz(Math.sin(ang) * r), shade: 0.58, kind: K.SEPAL });
+        }
+      }
+      if (P.petalVisible > 0.02) {
+        for (const m of g.petals) {
+          const { th, u, inner } = m;
+          const phi = (Math.PI / 2) * Math.exp(-th / ((1.6 + 4 * bloom) * Math.PI));
+          const wave = 1 - 0.5 * Math.pow(1.25 * Math.pow(1 - ((3.6 * th) % TAU) / Math.PI, 2) - 0.25, 2);
+          const yy = 1.956 * u * u * Math.pow(1.276 * u - 1, 2) * Math.sin(phi);
+          const radius = wave * (u * Math.sin(phi) + yy * Math.cos(phi));
+          const ox = radius * Math.sin(th) * 0.8;
+          const oy = 0.22 + u * Math.cos(phi) * wave - yy * Math.sin(phi);
+          const oz = radius * Math.cos(th) * 0.8;
+          const br = 0.17 * Math.pow(Math.max(0.001, u), 0.7) * Math.pow(Math.max(0.001, 1 - u), 0.75) * (1 - 0.3 * inner);
+          const bx = br * Math.sin(th), by = 0.25 + 0.52 * u * (1 - 0.06 * inner), bz = br * Math.cos(th);
+          const shade = 0.52 + 0.28 * (1 - inner) + 0.12 * Math.sin(th * 1.7 + u * 5);
+          out.push({ x: tx(lerp(bx, ox, bloom)), y: ty(lerp(by, oy, bloom)), z: tz(lerp(bz, oz, bloom)), shade, kind: K.ROSE });
+        }
+      }
+    } else {
+      // Peony: petals blend from the closed bud to the open cup
+      if (P.growth > 0.01) {
+        const b = smooth(bloom * 1.0);
+        for (const p of g.petals) {
+          const x = lerp(p.bx, p.ox, b), y = lerp(p.by, p.oy, b), z = lerp(p.bz, p.oz, b);
+          out.push({ x: tx(x), y: ty(y), z: tz(z), shade: p.shade, kind: K.PEONY });
+        }
+      }
+      // Stamens appear once the flower is half open
+      if (bloom > 0.25) {
+        const spreadR = 0.5 + 0.7 * bloom;
+        for (const s of g.stamens) {
+          const sx = Math.cos(s.a) * s.r * spreadR, sz = Math.sin(s.a) * s.r * spreadR;
+          out.push({ x: tx(sx), y: ty(s.y + 0.02 * bloom), z: tz(sz), shade: s.shade, kind: K.STAMEN });
+        }
+      }
+      // Dew on the open petals
+    }
+
+    if (bloom > 0.65) {
+      for (let i = 0; i < 16; i++) {
+        const a = i * 2.399 + t * 0.12, rad = 0.35 + (i % 5) * 0.11;
+        const glint = Math.pow(Math.max(0, Math.sin(t * 3 + i)), 8);
+        out.push({ x: tx(Math.cos(a) * rad), y: ty(0.2 + Math.sin(i * 1.7) * 0.28), z: tz(Math.sin(a) * rad), shade: 0.35 + 0.6 * glint, kind: K.DEW });
+      }
+    }
+  }
+
+  function buildPoints(t, P) {
+    const out = pointBuf; out.length = 0;
+    const roseB = smooth((t - FLOWERS[0].bs) / (FLOWERS[0].be - FLOWERS[0].bs));
+    const peonyB = smooth((t - FLOWERS[1].bs) / (FLOWERS[1].be - FLOWERS[1].bs));
+    pushFlower(FLOWERS[0], t, P, out, roseB);
+    pushFlower(FLOWERS[1], t, P, out, peonyB);
+
+    // Dust and sparks drift around both flowers
+    for (const d of dust) {
+      const a = d.a + t * (0.05 + d.s * 0.08);
+      const flicker = Math.pow(Math.max(0, Math.sin(t * (1 + d.s * 2) + d.p * 20)), 8);
+      out.push({
+        x: Math.cos(a) * d.r * 0.9, y: -1.05 + d.y + 0.045 * Math.sin(t * 0.6 + d.p), z: Math.sin(a) * d.r * 0.5 - 0.3,
+        shade: 0.15 + 0.7 * flicker, kind: K.DUST
+      });
+    }
+    return { pts: out, roseB, peonyB };
+  }
+
+  /* ================= Colour ================= */
+  function colorFor(kind, l, pal) {
+    const c = Math.min(1, l);
+    switch (kind) {
+      case K.STEM: case K.LEAF: return mix3(pal.green[1], pal.green[0], c);
+      case K.SEPAL: return mix3(pal.green[1], pal.green[0], c * 0.8);
+      case K.ROSE: return mix3(pal.rose[1], pal.rose[0], c);
+      case K.PEONY: return mix3(pal.peony[1], pal.peony[0], c);
+      case K.STAMEN: return pal.stamen.map(v => Math.round(v * (0.6 + 0.4 * c)));
+      case K.DUST: return pal.spark.map(v => Math.round(v * (0.5 + 0.5 * c)));
+      case K.DEW: return pal.dew.map(v => Math.round(v * (0.6 + 0.4 * c)));
+      default: return [255, 255, 255];
+    }
+  }
+
+  /* ================= Render ================= */
+  let frameCount = 0, fpsAcc = 0;
+
+  function render(t) {
+    const pal = PALETTES[palEl.value];
+    const P = sceneParams(t);
+    const { pts, roseB, peonyB } = buildPoints(t, P);
+
+    zbuf.fill(1e9); lumBuf.fill(0); kindBuf.fill(255);
+
+    let visible = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const q = pts[i];
+      const s = project(q.x, q.y, q.z, P.angle);
+      const x = s[0] | 0, y = s[1] | 0, depth = s[2];
+      if (x < 1 || x >= cols - 1 || y < 1 || y >= rows - 1 || depth <= 0) continue;
+      const idx = y * cols + x;
+      if (depth < zbuf[idx]) {
+        zbuf[idx] = depth;
+        lumBuf[idx] = Math.min(1.2, q.shade);
+        kindBuf[idx] = q.kind;
+        visible++;
+      }
+    }
+
+    const rampLen = RAMP.length;
+    for (let y = 1; y < rows - 1; y++) {
+      for (let x = 1; x < cols - 1; x++) {
+        const i = y * cols + x;
+        if (zbuf[i] === 1e9) { glyphBuf[i] = ' '; continue; }
+        const isEdge = zbuf[i - 1] === 1e9 || zbuf[i + 1] === 1e9 || zbuf[i - cols] === 1e9 || zbuf[i + cols] === 1e9;
+        const l = lumBuf[i];
+        if (isEdge && kindBuf[i] !== K.DUST) glyphBuf[i] = EDGE_CHARS[(x + y) % EDGE_CHARS.length];
+        else if (kindBuf[i] === K.DEW || kindBuf[i] === K.STAMEN && l > 0.9 || l > 0.96) glyphBuf[i] = '*';
+        else glyphBuf[i] = RAMP[Math.min(rampLen - 1, Math.floor(clamp01(l) * rampLen * 0.9))];
+      }
+    }
+
+    trailCtx.globalCompositeOperation = 'source-over';
+    trailCtx.fillStyle = 'rgba(2,3,6,0.30)';
+    trailCtx.fillRect(0, 0, W, H);
+    trailCtx.textAlign = 'center';
+    trailCtx.textBaseline = 'middle';
+    trailCtx.font = `${Math.max(6, cellH * 0.88)}px ui-monospace,Consolas,monospace`;
+
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const i = y * cols + x, g = glyphBuf[i];
+        if (!g || g === ' ') continue;
+        const l = Math.min(1, lumBuf[i]);
+        const c = colorFor(kindBuf[i], l, pal);
+        trailCtx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${Math.min(1, 0.35 + l * 0.72)})`;
+        trailCtx.fillText(g, (x + 0.5) * cellW, (y + 0.5) * cellH);
+      }
+    }
+
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(trail, 0, 0);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.filter = `blur(${Math.max(6, W * 0.018)}px)`;
+    ctx.globalAlpha = 0.16;
+    ctx.drawImage(trail, 0, 0);
+    ctx.restore();
+
+    statusEl.textContent = `rose ${(roseB * 100).toFixed(0)}% · peony ${(peonyB * 100).toFixed(0)}% · ${t < GROW_END ? 'growing' : bloomLabel(roseB, peonyB)}`;
+    countEl.textContent = `glyphs ${visible.toString().padStart(5, '0')} · ${cols}×${rows}`;
+    clockEl.textContent = `t ${t.toFixed(2).padStart(5, '0')}s`;
+  }
+
+  function bloomLabel(a, b) {
+    const m = Math.min(a, b);
+    return m < 0.02 ? 'closed buds' : m < 0.99 ? 'opening' : 'in full bloom';
+  }
+
+  /* ================= Message panel ================= */
+  let typeTimer = null;
+
+  function showMessage(text, style) {
+    clearInterval(typeTimer);
+    msgOut.className = 'msg';
+    const content = text || DEFAULT_MSG;
+    if (style === 'typewriter') {
+      msgOut.textContent = '';
+      msgOut.classList.add('caret');
+      let i = 0;
+      const step = Math.max(18, Math.min(60, 1800 / content.length));
+      typeTimer = setInterval(() => {
+        i++;
+        msgOut.textContent = content.slice(0, i);
+        if (i >= content.length) { clearInterval(typeTimer); msgOut.classList.remove('caret'); }
+      }, step);
+    } else {
+      msgOut.textContent = content;
+      if (style === 'fade') msgOut.classList.add('fade');
+      if (style === 'glow') msgOut.classList.add('glow');
+    }
+  }
+
+  function updateCounter() { counterEl.textContent = `${msgIn.value.length} / ${msgIn.maxLength}`; }
+
+  function applyMessage() {
+    const v = msgIn.value.trim();
+    showMessage(v || DEFAULT_MSG, v ? styleEl.value : 'plain');
+  }
+
+  $('apply').addEventListener('click', applyMessage);
+  $('clearMsg').addEventListener('click', () => { msgIn.value = ''; updateCounter(); showMessage(DEFAULT_MSG, 'plain'); });
+  msgIn.addEventListener('input', updateCounter);
+  msgIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); applyMessage(); } });
+  document.querySelectorAll('.chip').forEach(btn => {
+    btn.addEventListener('click', () => { msgIn.value = btn.dataset.msg; updateCounter(); applyMessage(); });
+  });
+  styleEl.addEventListener('change', () => { if (msgIn.value.trim()) applyMessage(); });
+
+  /* ================= Playback ================= */
+  let elapsed = 0, last = 0, paused = false, speed = 1;
+
+  function frame(now) {
+    if (!last) last = now;
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    if (!paused) {
+      elapsed += dt * speed;
+      if (elapsed > DURATION) { elapsed = 0; trailCtx.clearRect(0, 0, W, H); }
+    }
+    render(elapsed);
+
+    frameCount++; fpsAcc += dt;
+    if (fpsAcc >= 0.5) {
+      fpsEl.textContent = `${Math.round(frameCount / fpsAcc)} fps`;
+      frameCount = 0; fpsAcc = 0;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  pauseBtn.addEventListener('click', () => {
+    paused = !paused;
+    pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+    pauseBtn.setAttribute('aria-pressed', String(paused));
+  });
+  $('restart').addEventListener('click', () => { elapsed = 0; trailCtx.clearRect(0, 0, W, H); });
+  $('full').addEventListener('click', () => {
+    if (!document.fullscreenElement) stage.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  });
+  speedEl.addEventListener('input', () => { speed = parseFloat(speedEl.value); });
+  palEl.addEventListener('change', () => { ctx.fillStyle = PALETTES[palEl.value].bg; ctx.fillRect(0, 0, W, H); });
+  densEl.addEventListener('change', resize);
+
+  window.addEventListener('keydown', e => {
+    if (e.target === msgIn) return;
+    if (e.code === 'Space') { e.preventDefault(); pauseBtn.click(); }
+    if (e.key.toLowerCase() === 'r') $('restart').click();
+  });
+
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+  updateCounter();
+  showMessage(DEFAULT_MSG, 'plain');
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
