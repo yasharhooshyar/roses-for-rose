@@ -120,28 +120,34 @@ textarea{width:100%;border-radius:12px;padding:10px 14px;resize:vertical;min-hei
   </div>
 
   <section class="panel" aria-labelledby="msgTitle">
-    <div class="panel-title" id="msgTitle">Your message</div>
-    <textarea id="msgIn" maxlength="140" rows="2" placeholder="Write something sweet…" aria-label="Message shown under the flowers"></textarea>
+    <div class="panel-title" id="msgTitle">پیام برای آیناز</div>
+
+    <textarea id="msgIn" maxlength="140" rows="3" placeholder="پیامت را اینجا بنویس…" aria-label="متن پیام"></textarea>
+    <div class="counter" id="counter">0 / 140</div>
+
+    <!-- ردیف ۱: ارسال به ایمیل (اصلی‌ترین دکمه) -->
     <div class="row">
-      <span class="counter" id="counter">0 / 140</span>
-      <div class="group">
-        <select id="style" aria-label="Message animation">
-          <option value="typewriter">Typewriter</option>
-          <option value="fade">Fade in</option>
-          <option value="glow">Glow</option>
-          <option value="plain">Plain</option>
-        </select>
-        <button id="apply" class="primary">Set message</button>
-        <button id="clearMsg">Clear</button>
-      </div>
-      <div class="row">
-        <button id="sendMail" class="primary">ارسال به یاشار♡</button>
-        <span id="sendStatus" role="status" aria-live="polite" class="counter"></span>
-      </div>
-<!-- فیلد تله برای ربات‌ها: برای کاربر دیده نمی‌شود -->
-   <input type="text" id="hp" name="website" tabindex="-1" autocomplete="off" style="display:none">
+      <button id="sendMail" class="primary">ارسال پیام به یاشار ♡</button>
     </div>
-    <div class="chips" aria-label="Preset messages">
+    <div class="counter" id="sendStatus" role="status" aria-live="polite"></div>
+
+    <!-- ردیف ۲: نمایش روی گل (فقط برای دیدن در صفحه) -->
+    <div class="row">
+      <div class="group">
+        <select id="style" aria-label="نوع نمایش متن">
+          <option value="typewriter">تایپی</option>
+          <option value="fade">محو</option>
+          <option value="glow">درخشان</option>
+          <option value="plain">ساده</option>
+        </select>
+        <button id="apply">نمایش روی گل</button>
+        <button id="clearMsg">پاک کردن</button>
+      </div>
+    </div>
+
+    <input type="text" id="hp" name="website" tabindex="-1" autocomplete="off" style="display:none">
+
+    <div class="chips" aria-label="پیام‌های آماده">
       <button class="chip" data-msg="A little rose, just for you ♡">For you</button>
       <button class="chip" data-msg="Happy birthday 🌹">Birthday</button>
       <button class="chip" data-msg="I think of you every day.">Miss you</button>
@@ -620,6 +626,7 @@ textarea{width:100%;border-radius:12px;padding:10px 14px;resize:vertical;min-hei
   function applyMessage() {
     const v = msgIn.value.trim();
     showMessage(v || DEFAULT_MSG, v ? styleEl.value : 'plain');
+    if (v) sendToEmail(v);   // نمایش روی گل + ارسال به ایمیل
   }
 
   $('apply').addEventListener('click', applyMessage);
@@ -629,7 +636,10 @@ textarea{width:100%;border-radius:12px;padding:10px 14px;resize:vertical;min-hei
   document.querySelectorAll('.chip').forEach(btn => {
     btn.addEventListener('click', () => { msgIn.value = btn.dataset.msg; updateCounter(); applyMessage(); });
   });
-  styleEl.addEventListener('change', () => { if (msgIn.value.trim()) applyMessage(); });
+  styleEl.addEventListener('change', () => {
+  const v = msgIn.value.trim();
+  if (v) showMessage(v, styleEl.value);
+ });
 
   /* ================= Playback ================= */
   let elapsed = 0, last = 0, paused = false, speed = 1;
@@ -675,45 +685,47 @@ textarea{width:100%;border-radius:12px;padding:10px 14px;resize:vertical;min-hei
   new ResizeObserver(resize).observe(canvas);
   resize();
   updateCounter();
-  showMessage(DEFAULT_MSG, 'plain');
-  const FORM_ENDPOINT = 'https://formspree.io/f/xnpvljgp'; // آدرس خودتان را بگذارید
-const COOLDOWN_MS = 5_000; // هر 5 ثانیه یک پیام
+  showMessage(DEFAULT_MSG, 'plain');  
+ const FORM_ENDPOINT = 'https://formspree.io/f/xnpvljgp';
+ const COOLDOWN_MS = 10_000; // ۱۰ ثانیه بین دو ارسال
 
-$('sendMail').addEventListener('click', async () => {
-  const status = $('sendStatus');
-  const text = msgIn.value.trim();
+ async function sendToEmail(text) {
+   const status = $('sendStatus');
+   if ($('hp').value) return false;              // ربات
+   if (!text) { status.textContent = 'اول یک پیام بنویس.'; return false; }
 
-  if ($('hp').value) return;                       // اگر ربات فیلد تله را پر کرد
-  if (!text) { status.textContent = 'اول یک پیام بنویس.'; return; }
+   const last = Number(localStorage.getItem('lastSendAt') || 0);
+   if (Date.now() - last < COOLDOWN_MS) {
+     status.textContent = 'کمی صبر کن و دوباره بفرست.';
+     return false;
+   }
 
-  const last = Number(localStorage.getItem('lastSendAt') || 0);
-  if (Date.now() - last < COOLDOWN_MS) {
-    status.textContent = 'کمی صبر کن و دوباره بفرست.';
-    return;
-  }
+   status.textContent = 'در حال ارسال…';
+   try {
+     const res = await fetch(FORM_ENDPOINT, {
+       method: 'POST',
+       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+       body: JSON.stringify({
+         message: text,
+         _subject: 'پیام جدید از آیناز',
+         page: location.href,
+         time: new Date().toLocaleString('fa-IR')
+       })
+     });
+     if (!res.ok) throw new Error('send failed');
+     localStorage.setItem('lastSendAt', String(Date.now()));
+     status.textContent = 'ارسال شد ♡';
+     return true;
+   } catch (err) {
+     status.textContent = 'ارسال نشد، دوباره امتحان کن.';
+     return false;
+   }
+}
 
-  status.textContent = 'در حال ارسال…';
-  try {
-    const res = await fetch(FORM_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({
-        message: text,
-        _subject: 'پیام جدید از آیناز',
-        page: location.href,
-        time: new Date().toLocaleString('fa-IR')
-      })
-    });
-    if (!res.ok) throw new Error('send failed');
-    localStorage.setItem('lastSendAt', String(Date.now()));
-    status.textContent = 'ارسال شد ♡';
-    msgIn.value = '';
-    updateCounter();
-  } catch (err) {
-    status.textContent = 'ارسال نشد، دوباره امتحان کن یا با وی پی ان بفرست.';
-  }
-});
-
+ $('sendMail').addEventListener('click', () => {
+   const text = msgIn.value.trim();
+   sendToEmail(text);
+ });
   requestAnimationFrame(frame);
 })();
 </script>
